@@ -5,8 +5,8 @@
 export trust_region_problem, trust_region_solver, TrustRegionParameters, TrustRegionResult,
     SolverStoppingCriterion
 
-@compat public StopCause, NoTracer, TrustRegionState, trust_region_step,
-    trust_region_step_diagnostics, evaluate_∂F
+@compat public StopCause, TrustRegionState, trust_region_step, trust_region_step_diagnostics,
+    evaluate_∂F
 
 ####
 #### problem definition API
@@ -319,21 +319,23 @@ $(SIGNATURES)
 Check whether we need to stop, and either return an applicable [`StopCause`](@ref), or
 `nothing` if there is no reason to stop.
 """
-function check_stopping_criterion(nsc::SolverStoppingCriterion, diagnostics)
+function check_stopping_criterion(nsc::SolverStoppingCriterion, diagnostics, step_taken)
     if diagnostics.residual_norm ≤ nsc.residual_norm
         return StopCause.ResidualNorm
     end
-    if diagnostics.absolute_residual_change ≤ nsc.absolute_residual_change
-        return StopCause.AbsoluteResidualChange
-    end
-    if diagnostics.relative_residual_change ≤ nsc.relative_residual_change
-        return StopCause.RelativeResidualChange
-    end
-    if diagnostics.absolute_coordinate_change ≤ nsc.absolute_coordinate_change
-        return StopCause.AbsoluteCoordinateChange
-    end
-    if diagnostics.relative_coordinate_change ≤ nsc.relative_coordinate_change
-        return StopCause.RelativeCoordinateChange
+    if step_taken
+        if diagnostics.absolute_residual_change ≤ nsc.absolute_residual_change
+            return StopCause.AbsoluteResidualChange
+        end
+        if diagnostics.relative_residual_change ≤ nsc.relative_residual_change
+            return StopCause.RelativeResidualChange
+        end
+        if diagnostics.absolute_coordinate_change ≤ nsc.absolute_coordinate_change
+            return StopCause.AbsoluteCoordinateChange
+        end
+        if diagnostics.relative_coordinate_change ≤ nsc.relative_coordinate_change
+            return StopCause.RelativeCoordinateChange
+        end
     end
     nothing
 end
@@ -405,15 +407,6 @@ end
 """
 $(SIGNATURES)
 
-A placeholder for no tracing. Not exported, but part of the API.
-"""
-struct NoTracer end
-
-(::NoTracer)(trace::Nothing, information) = trace
-
-"""
-$(SIGNATURES)
-
 Solve `f ≈ 0` using trust region methods, starting from `x`. Should be provided with a problem
 wrapper, see [`trust_region_problem`](@ref).
 
@@ -432,7 +425,7 @@ Returns a [`TrustRegionResult`](@ref) object.
 
 - `Δ = 1.0`, the initial trust region radius
 
-- `tracer = NoTracer()`: see below.
+- `tracer = nothing`: see below.
 
 # Example
 
@@ -468,19 +461,14 @@ julia> result.x
 
 # Tracing
 
-The keyword argument `tracer` should be a callable conforming to `tracer(trace, information)`.
-
-It will be called with `trace = nothing` first, and after that the first argument will
-be the value returned by previous calls. The final value is included in the result.
+When `≢ nothing`, the keyword argument `tracer` should be a type-stable callable
+conforming to `tracer(information)`. The values it returns are saved in the vector
+`trace` of the result.
 
 `information` is a NamedTuple `(; state, state′, step_information, step_diagnostics)`, where
 1. the first two are [`TrustRegionState`](@ref)s,
 2. `step_information` is the second value returned by [`trust_region_step`](@ref),
 3. `step_diagnostics` is the value returned by [`trust_region_step_diagnostics`](@ref)
-
-For example, the following stylized
-
-FIXME docs
 ```
 """
 function trust_region_solver(F::TrustRegionProblem;
@@ -489,20 +477,28 @@ function trust_region_solver(F::TrustRegionProblem;
                              stopping_criterion = SolverStoppingCriterion(),
                              maximum_iterations = 500,
                              initial_Δ = 1.0,
-                             tracer = NoTracer())
+                             tracer = nothing)
     state = trust_region_initialize(F, initial_Δ)
     iterations = 0
     trace = nothing
     while true
         iterations += 1
         state′, step_information = trust_region_step(parameters, local_method, F, state)
+        (; step_taken) = step_information
         step_diagnostics = trust_region_step_diagnostics(state.∂fx, state′.∂fx)
-        if step_information.step_taken
-            stop_cause = check_stopping_criterion(stopping_criterion, step_diagnostics)
+        if step_taken || iterations == 1 # maybe we are already there?
+            stop_cause = check_stopping_criterion(stopping_criterion, step_diagnostics, step_taken)
         else
             stop_cause = nothing
         end
-        trace = tracer(trace, (; state, state′, step_information, step_diagnostics))
+        if tracer ≢ nothing
+            _trace = tracer((; state, state′, step_information, step_diagnostics))
+            if trace ≡ nothing
+                trace = [_trace]
+            else
+                push!(trace, _trace)
+            end
+        end
         if iterations ≥ maximum_iterations
             stop_cause = something(stop_cause, StopCause.MaximumIterations)
         end

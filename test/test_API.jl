@@ -10,18 +10,11 @@
 end
 
 @testset "printing and tracing" begin       # just test that printing is defined
-    function _tracer(trace, args)
-        if trace ≡ nothing
-            1
-        else
-            trace + 1
-        end
-    end
     ff = trust_region_problem(x -> Diagonal(ones(2)) * x, ones(2))
     @test occursin("trust region problem", repr(MIME("text/plain"), ff))
-    res = @inferred trust_region_solver(ff; tracer = _tracer)
+    res = @inferred trust_region_solver(ff; tracer = identity)
     @test res.stop_cause ≠ TrustRegionMethods.StopCause.MaximumIterations
-    @test res.trace == res.iterations
+    @test length(res.trace) == res.iterations
     @test occursin("stopped with", repr(MIME("text/plain"), res))
 end
 

@@ -38,6 +38,8 @@ function Base.show(io::IO, ::MIME"text/plain", F::TrustRegionProblem)
           "\n  AD backend: ", AD_backend)
 end
 
+_default_AD_backend(x::AbstractVector) = AutoForwardDiff(; chunksize = 1)
+
 """
 $(SIGNATURES)
 
@@ -55,7 +57,7 @@ not, please open an issue.
     For optimal performance, specify the details of the `AD_backend` argument, eg chunk
     size for `ForwardDiff`.
 """
-function trust_region_problem(f, initial_x; AD_backend = AutoForwardDiff())
+function trust_region_problem(f, initial_x; AD_backend = _default_AD_backend(x))
     if !(eltype(initial_x) <: AbstractFloat)
         initial_x = float.(initial_x)
     end

@@ -14,6 +14,12 @@ KrylovKit = "0b1a1467-8014-51b9-945f-bf0ae24f4b77"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 SymmetricProducts = "075c16e0-7ab9-11e8-024b-f7dece19ca2d"
 
+[weakdeps]
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+
+[extensions]
+TrustRegionMethodsStaticArraysExt = "StaticArrays"
+
 [compat]
 ArgCheck = "1, 2"
 Compat = "4.16.0"

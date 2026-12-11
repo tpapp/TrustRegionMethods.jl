@@ -57,7 +57,7 @@ not, please open an issue.
     For optimal performance, specify the details of the `AD_backend` argument, eg chunk
     size for `ForwardDiff`.
 """
-function trust_region_problem(f, initial_x; AD_backend = _default_AD_backend(x))
+function trust_region_problem(f, initial_x; AD_backend = _default_AD_backend(initial_x))
     if !(eltype(initial_x) <: AbstractFloat)
         initial_x = float.(initial_x)
     end
